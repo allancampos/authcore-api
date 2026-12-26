@@ -32,6 +32,7 @@ TOKEN_PER_IP = Limit("token-ip", RateLimitItemPerMinute(60))
 REGISTER_PER_ACCOUNT = Limit("register-account", RateLimitItemPerHour(5))
 LOGIN_PER_ACCOUNT = Limit("login-account", RateLimitItemPerMinute(10, 15))  # per 15 minutes
 FORGOT_PASSWORD_PER_ACCOUNT = Limit("forgot-password-account", RateLimitItemPerHour(3))
+PASSWORD_CHECK_PER_ACCOUNT = Limit("password-check", RateLimitItemPerMinute(10, 15))
 
 
 class RateLimiter:

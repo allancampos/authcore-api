@@ -13,11 +13,16 @@ from starlette.exceptions import HTTPException
 
 from app.core.exceptions import (
     AppError,
+    EmailNotVerifiedError,
     InvalidCredentialsError,
     InvalidOneTimeTokenError,
     InvalidRefreshTokenError,
     NotAuthenticatedError,
+    OwnRoleChangeError,
+    PermissionDeniedError,
     TooManyRequestsError,
+    UserNotFoundError,
+    WrongPasswordError,
 )
 
 # Clients compare `code`, so we spell the values out. Python's own names are not stable:
@@ -61,6 +66,22 @@ APP_ERRORS: dict[type[AppError], ErrorResponse] = {
         HTTPStatus.BAD_REQUEST,
         "invalid_token",
         "This token is not valid. It may have expired or already been used.",
+    ),
+    # Not 401: the access token is fine, so the client should not try to refresh it.
+    WrongPasswordError: ErrorResponse(
+        HTTPStatus.BAD_REQUEST, "wrong_password", "The current password is wrong."
+    ),
+    PermissionDeniedError: ErrorResponse(
+        HTTPStatus.FORBIDDEN, "permission_denied", "Your account may not do this."
+    ),
+    UserNotFoundError: ErrorResponse(
+        HTTPStatus.NOT_FOUND, "user_not_found", "There is no user with this id."
+    ),
+    OwnRoleChangeError: ErrorResponse(
+        HTTPStatus.CONFLICT, "own_role_change", "Another admin has to change your role."
+    ),
+    EmailNotVerifiedError: ErrorResponse(
+        HTTPStatus.CONFLICT, "email_not_verified", "This user has not verified their email yet."
     ),
 }
 

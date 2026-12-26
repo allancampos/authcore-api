@@ -25,3 +25,23 @@ class TooManyRequestsError(AppError):
     def __init__(self, *, retry_after: int) -> None:
         super().__init__(f"Try again in {retry_after} seconds")
         self.retry_after = retry_after
+
+
+class WrongPasswordError(AppError):
+    """A signed-in user entered the wrong current password."""
+
+
+class PermissionDeniedError(AppError):
+    """We know who the user is, and they may not do this."""
+
+
+class UserNotFoundError(AppError):
+    pass
+
+
+class OwnRoleChangeError(AppError):
+    """Admins cannot change their own role."""
+
+
+class EmailNotVerifiedError(AppError):
+    """Only an account with a verified address can become an admin."""

@@ -2,8 +2,8 @@
 
 An authentication REST API built with FastAPI, async SQLAlchemy, PostgreSQL and Redis.
 
-> **Status:** in development. Registration, email verification, login, token refresh, logout
-> and password reset work. Account management follows.
+> **Status:** in development. Registration, email verification, login, token refresh, logout,
+> password reset, account management and admin endpoints work. Deployment follows.
 
 ## Run it locally
 
@@ -23,6 +23,16 @@ uv run uvicorn app.main:create_app --factory --reload
 The API is at <http://127.0.0.1:8000/api/v1/health> and its documentation at
 <http://127.0.0.1:8000/docs>. Emails are not delivered anywhere: read them in the test inbox at
 <http://localhost:8025>.
+
+## Create the first admin
+
+Nobody can become an admin through the API alone. Register and verify the account, then run:
+
+```bash
+uv run python -m app.promote_admin ana@example.com
+```
+
+That admin can then change the roles of others with `PATCH /api/v1/admin/users/{id}/role`.
 
 ## Behind a proxy
 

@@ -80,6 +80,7 @@ concurrency = ["greenlet", "thread"]  # SQLAlchemy async switches greenlets; wit
 
 [tool.coverage.report]
 show_missing = true
+exclude_also = ["if __name__ == .__main__.:"]  # tests call main() directly
 
 [dependency-groups]
 dev = [

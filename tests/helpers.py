@@ -24,9 +24,12 @@ async def login(client: AsyncClient, email: str = EMAIL, password: str = PASSWOR
     return await client.post("/api/v1/auth/login", json={"email": email, "password": password})
 
 
+def bearer(access_token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {access_token}"}
+
+
 async def read_me(client: AsyncClient, access_token: str) -> Response:
-    headers = {"Authorization": f"Bearer {access_token}"}
-    return await client.get("/api/v1/users/me", headers=headers)
+    return await client.get("/api/v1/users/me", headers=bearer(access_token))
 
 
 async def refresh(client: AsyncClient, refresh_token: str) -> Response:

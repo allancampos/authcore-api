@@ -38,6 +38,17 @@ def password_changed_email(to: str) -> Email:
     )
 
 
+def account_deleted_email(to: str) -> Email:
+    return Email(
+        to=to,
+        subject="Your account was deleted",
+        body=(
+            "Your account and all of its data were just deleted, as requested.\n\n"
+            "If it was not you, someone knew your password. Change it wherever else you use it.\n"
+        ),
+    )
+
+
 def account_exists_email(to: str) -> Email:
     return Email(
         to=to,

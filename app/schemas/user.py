@@ -5,6 +5,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, EmailStr, StringConstraints
 
 from app.models import Role
+from app.schemas.base import ExistingPassword, NewPassword, RequestModel
 
 FullName = Annotated[
     str,
@@ -27,3 +28,31 @@ class UserResponse(BaseModel):
     full_name: str
     role: Role
     created_at: datetime
+
+
+class UpdateProfileRequest(RequestModel):
+    full_name: FullName
+
+
+class ChangePasswordRequest(RequestModel):
+    current_password: ExistingPassword
+    new_password: NewPassword
+
+
+class DeleteAccountRequest(RequestModel):
+    current_password: ExistingPassword
+
+
+class AdminUserResponse(UserResponse):
+    email_verified_at: datetime | None
+
+
+class UserPageResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    items: list[AdminUserResponse]
+    total: int
+
+
+class ChangeRoleRequest(RequestModel):
+    role: Role
