@@ -9,10 +9,44 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import Settings
 from app.core.exceptions import InvalidCredentialsError, InvalidRefreshTokenError
 from app.core.security import hash_password, utc_now
-from app.models import AuthSession, RefreshToken, RevocationReason, User
+from app.models import AuthSession, OneTimeToken, RefreshToken, RevocationReason, TokenPurpose, User
 from app.repositories.user_repository import UserRepository
 from app.services.auth_service import AuthService, TokenPair
-from tests.helpers import EMAIL, PASSWORD, login, logout, read_me, refresh, wait_until_blocked
+from tests.helpers import (
+    EMAIL,
+    PASSWORD,
+    forgot_password,
+    login,
+    logout,
+    read_me,
+    refresh,
+    wait_until_blocked,
+)
+
+# --- Lifetimes ---
+
+
+@pytest.mark.usefixtures("verified_user")
+async def test_everything_expires_when_the_design_says(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    await login(client)
+    await forgot_password(client)
+
+    one_time = select(OneTimeToken.created_at, OneTimeToken.expires_at)
+    expected = [
+        (select(AuthSession.created_at, AuthSession.expires_at), timedelta(days=30)),
+        (select(RefreshToken.created_at, RefreshToken.expires_at), timedelta(days=7)),
+        (one_time.where(OneTimeToken.purpose == TokenPurpose.VERIFY_EMAIL), timedelta(hours=24)),
+        (
+            one_time.where(OneTimeToken.purpose == TokenPurpose.RESET_PASSWORD),
+            timedelta(minutes=30),
+        ),
+    ]
+    for query, lifetime in expected:
+        created_at, expires_at = (await session.execute(query)).one()
+        assert abs(expires_at - created_at - lifetime) < timedelta(seconds=10)
+
 
 # --- Refresh ---
 
@@ -49,6 +83,20 @@ async def test_reusing_a_refresh_token_ends_the_session(
     assert record.revoked_reason == RevocationReason.TOKEN_REUSE
     assert "reused" in caplog.text
     assert stolen not in caplog.text
+
+
+@pytest.mark.usefixtures("verified_user")
+async def test_logging_out_after_a_theft_does_not_hide_the_reason(
+    client: AsyncClient, session: AsyncSession
+) -> None:
+    stolen = (await login(client)).json()["refresh_token"]
+    current = (await refresh(client, stolen)).json()["refresh_token"]
+    await refresh(client, stolen)
+
+    await logout(client, current)
+
+    reason = (await session.scalars(select(AuthSession.revoked_reason))).one()
+    assert reason == RevocationReason.TOKEN_REUSE
 
 
 @pytest.mark.usefixtures("verified_user")
@@ -199,6 +247,24 @@ async def test_refresh_waits_when_the_account_is_being_deleted(
         await first.commit()
         with pytest.raises(InvalidRefreshTokenError):
             await slower
+
+
+@pytest.mark.usefixtures("saved_user")
+async def test_refresh_locks_the_session_before_the_token(
+    committing_sessions: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    """Deleting a user locks in this order too. The opposite order could cause a deadlock."""
+    async with committing_sessions() as session:
+        tokens = await AuthService(session, settings).login(email=EMAIL, password=PASSWORD)
+
+    async with committing_sessions() as first, committing_sessions() as second:
+        await first.execute(select(AuthSession).with_for_update())
+        slower = asyncio.create_task(AuthService(second, settings).refresh(tokens.refresh_token))
+        await wait_until_blocked(committing_sessions)
+        # NOWAIT raises an error if the waiting request already holds the token.
+        await first.execute(select(RefreshToken).with_for_update(nowait=True))
+        await first.commit()
+        assert isinstance(await slower, TokenPair)
 
 
 @pytest.mark.usefixtures("saved_user")

@@ -68,5 +68,5 @@ database called `authcore_test`. Set `TEST_DATABASE_URL` and
 uv run ruff format --check .
 uv run ruff check .
 uv run mypy
-uv run pytest --cov
+uv run pytest --cov             # also fails below 95% coverage
 ```

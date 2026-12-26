@@ -1,3 +1,4 @@
+import pytest
 from httpx import ASGITransport, AsyncClient
 from pydantic import PostgresDsn
 
@@ -28,7 +29,9 @@ async def test_health_works_through_the_apps_own_connection(
     assert response.status_code == 200
 
 
-async def test_health_reports_an_unreachable_database(settings: Settings) -> None:
+async def test_health_reports_an_unreachable_database(
+    settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
     nobody_listens_here = PostgresDsn("postgresql+asyncpg://user:hunter2@127.0.0.1:1/none")
     app = create_app(settings.model_copy(update={"database_url": nobody_listens_here}))
     transport = ASGITransport(app=app)
@@ -39,6 +42,7 @@ async def test_health_reports_an_unreachable_database(settings: Settings) -> Non
     assert response.status_code == 503
     assert response.json()["code"] == "service_unavailable"
     assert "127.0.0.1" not in response.text
+    assert "could not reach the database" in caplog.text  # the operator does learn about it
 
 
 async def test_swagger_documentation_is_available(client: AsyncClient) -> None:

@@ -7,13 +7,14 @@ from collections.abc import AsyncIterator, Iterator
 import pytest
 from alembic import command
 from alembic.config import Config
+from argon2 import PasswordHasher
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from pydantic import PostgresDsn, RedisDsn, SecretStr
 from sqlalchemy import NullPool, make_url, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.api.dependencies import get_session
+from app.core import security
 from app.core.config import Settings
 from app.core.email import Email
 from app.core.rate_limit import RateLimiter
@@ -26,6 +27,16 @@ TEST_DATABASE_URL = os.environ.get(
     "postgresql+asyncpg://authcore:local-development-only@127.0.0.1:5432/authcore_test",
 )
 TEST_REDIS_URL = os.environ.get("TEST_REDIS_URL", "redis://127.0.0.1:6379/0")
+
+
+@pytest.fixture(autouse=True)
+def cheap_password_hashing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hash with the weakest settings. The real ones are slow on purpose, and the tests
+    log in hundreds of times. test_security.py switches this off and checks the real ones.
+    """
+    hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+    monkeypatch.setattr(security, "_hasher", hasher)
+    monkeypatch.setattr(security, "_DUMMY_HASH", hasher.hash("nobody"))
 
 
 async def recreate_database(database_url: str) -> None:
@@ -59,29 +70,26 @@ def database(alembic_config: Config) -> Iterator[str]:
 
 
 @pytest.fixture
-async def session(database: str) -> AsyncIterator[AsyncSession]:
-    """A session whose changes disappear after the test, even the committed ones.
-
-    The test runs inside one outer transaction. The session's commit() only releases a
-    savepoint within it, and the final rollback removes everything.
-    """
-    engine = create_async_engine(database, poolclass=NullPool)
-    async with engine.connect() as connection:
-        transaction = await connection.begin()
-        async with AsyncSession(
-            connection, join_transaction_mode="create_savepoint", expire_on_commit=False
-        ) as session:
-            yield session
-        await transaction.rollback()
-
-
-@pytest.fixture
 async def committing_sessions(database: str) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
-    """Separate sessions with real commits, for tests about simultaneous requests."""
+    """Separate sessions with real commits. The accounts they save are deleted afterwards."""
     engine = create_async_engine(database, poolclass=NullPool)
     yield async_sessionmaker(engine, expire_on_commit=False)
     async with engine.begin() as connection:
         await connection.execute(text("DELETE FROM users"))  # everything else cascades
+
+
+@pytest.fixture
+async def session(
+    committing_sessions: async_sessionmaker[AsyncSession],
+) -> AsyncIterator[AsyncSession]:
+    """The test's own view of the database, for preparing data and checking results.
+
+    AUTOCOMMIT saves every statement at once, so the app sees it. The app uses its own
+    connections: if it forgets to commit, its changes are lost here just as in production.
+    """
+    async with committing_sessions() as session:
+        await session.connection(execution_options={"isolation_level": "AUTOCOMMIT"})
+        yield session
 
 
 class FakeEmailSender:
@@ -117,11 +125,12 @@ def settings() -> Settings:
 
 @pytest.fixture
 async def app(
-    settings: Settings, session: AsyncSession, emails: FakeEmailSender
+    settings: Settings,
+    committing_sessions: async_sessionmaker[AsyncSession],  # cleans up afterwards
+    emails: FakeEmailSender,
 ) -> AsyncIterator[FastAPI]:
-    """The real app, with only the database session and the email sender replaced."""
+    """The real app with its own database connections. Only the email sender is replaced."""
     app = create_app(settings)
-    app.dependency_overrides[get_session] = lambda: session
     app.state.email_sender = emails
     # A new prefix gives every test its own counts. The old ones expire by themselves.
     app.state.rate_limiter = RateLimiter(TEST_REDIS_URL, key_prefix=f"test-{uuid.uuid4()}")

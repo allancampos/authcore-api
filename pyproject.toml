@@ -80,6 +80,7 @@ concurrency = ["greenlet", "thread"]  # SQLAlchemy async switches greenlets; wit
 
 [tool.coverage.report]
 show_missing = true
+fail_under = 95  # percent of lines and branches; below this, `pytest --cov` fails
 exclude_also = ["if __name__ == .__main__.:"]  # tests call main() directly
 
 [dependency-groups]

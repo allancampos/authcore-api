@@ -43,6 +43,15 @@ async def test_error_response_keeps_http_headers(client: AsyncClient) -> None:
     assert response.headers["allow"] == "GET"
 
 
+async def test_body_that_is_not_text_is_a_client_error(client: AsyncClient) -> None:
+    response = await client.post(
+        "/api/v1/auth/login", content=b"\xff", headers={"Content-Type": "application/json"}
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "bad_request"
+
+
 async def test_validation_error_names_the_field_but_not_its_value(client: AsyncClient) -> None:
     response = await client.post("/validate", json={"password": "hunter2"})
 

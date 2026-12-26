@@ -18,13 +18,21 @@ from app.core.security import (
 )
 
 SECRET = "a-secret-used-only-in-these-tests"
+
+
+@pytest.fixture(autouse=True)
+def cheap_password_hashing() -> None:
+    """Replaces the fixture of the same name in conftest.py: here we want the real settings."""
+
+
 CLAIMS = AccessTokenClaims(user_id=uuid.uuid4(), session_id=uuid.uuid4())
 
 
 async def test_password_hash_verifies_only_the_right_password() -> None:
     password_hash = await hash_password("correct horse battery")
 
-    assert password_hash.startswith("$argon2id$")
+    # 64 MiB of memory, 3 passes, 4 lanes. Weaker settings would make guessing cheaper.
+    assert password_hash.startswith("$argon2id$v=19$m=65536,t=3,p=4$")
     assert await verify_password("correct horse battery", password_hash)
     assert not await verify_password("wrong horse battery", password_hash)
 
