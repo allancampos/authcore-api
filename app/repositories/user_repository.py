@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import User
@@ -37,6 +37,15 @@ class UserRepository:
             .execution_options(populate_existing=True)
         )
         return await self._session.scalar(query)
+
+    async def list_page(self, *, limit: int, offset: int) -> list[User]:
+        # The id settles ties. Without it, users created at the same moment could change
+        # places between two pages, and one of them would never be shown.
+        query = select(User).order_by(User.created_at, User.id).limit(limit).offset(offset)
+        return list(await self._session.scalars(query))
+
+    async def count(self) -> int:
+        return await self._session.scalar(select(func.count()).select_from(User)) or 0
 
     async def add(self, user: User) -> None:
         """Send the INSERT now, so a duplicate email raises IntegrityError here."""

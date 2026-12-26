@@ -10,10 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.email import EmailSender
-from app.core.exceptions import NotAuthenticatedError
+from app.core.exceptions import NotAuthenticatedError, PermissionDeniedError
 from app.core.rate_limit import Limit, RateLimiter
-from app.models import User
+from app.models import Role, User
 from app.services.auth_service import AuthService
+from app.services.user_service import UserService
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
@@ -50,6 +51,13 @@ def get_auth_service(
 
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 
+
+def get_user_service(session: SessionDep) -> UserService:
+    return UserService(session)
+
+
+UserServiceDep = Annotated[UserService, Depends(get_user_service)]
+
 # auto_error=False: we raise our own error, so a missing token looks like any other bad one.
 bearer_scheme = HTTPBearer(auto_error=False, description="Paste the access token from login.")
 
@@ -65,6 +73,16 @@ async def get_current_user(
 
 
 CurrentUserDep = Annotated[User, Depends(get_current_user)]
+
+
+async def require_admin(user: CurrentUserDep) -> User:
+    """Protects a route: first the user must be signed in (401), then an admin (403)."""
+    if user.role is not Role.ADMIN:
+        raise PermissionDeniedError
+    return user
+
+
+AdminDep = Annotated[User, Depends(require_admin)]
 
 
 def get_rate_limiter(request: Request) -> RateLimiter:

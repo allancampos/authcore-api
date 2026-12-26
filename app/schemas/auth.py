@@ -1,18 +1,9 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+from app.schemas.base import ExistingPassword, NewPassword, RequestModel
 from app.schemas.user import FullName
-
-# Length is what makes a password strong. NIST advises 15 characters when there is no second
-# factor, and no rules about symbols. The maximum stops huge inputs from wasting CPU time.
-NewPassword = Annotated[SecretStr, Field(min_length=15, max_length=128)]
-
-
-class RequestModel(BaseModel):
-    """Rejects unknown fields, so a request cannot smuggle in something like `role`."""
-
-    model_config = ConfigDict(extra="forbid")
 
 
 class RegisterRequest(RequestModel):
@@ -27,8 +18,7 @@ class VerifyEmailRequest(RequestModel):
 
 class LoginRequest(RequestModel):
     email: EmailStr
-    # No minimum here: a short password is simply wrong, like any other wrong password.
-    password: Annotated[SecretStr, Field(max_length=128)]
+    password: ExistingPassword
 
 
 class RefreshTokenRequest(RequestModel):
