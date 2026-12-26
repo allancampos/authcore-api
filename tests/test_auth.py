@@ -3,11 +3,13 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
+from app.core.email import Email
 from app.core.security import hash_token, utc_now
 from app.models import AuthSession, OneTimeToken, RefreshToken, RevocationReason, User
 from app.repositories.user_repository import UserRepository
@@ -69,6 +71,38 @@ async def test_existing_email_gets_the_same_reply_as_a_new_one(
     # Only the owner of the address learns the truth, and their password still works.
     assert emails.sent[-2].subject == "You already have an account"
     assert (await login(client)).status_code == 200
+
+
+async def test_account_is_not_locked_while_its_email_is_sent(
+    client: AsyncClient,
+    app: FastAPI,
+    verified_user: None,
+    committing_sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    """Otherwise a slow mail server would keep the owner from logging in."""
+    locked_accounts: list[str] = []
+
+    class LockingEmailSender:
+        async def send(self, email: Email) -> None:
+            async with committing_sessions() as other:
+                # NOWAIT raises an error at once if another transaction holds the row.
+                query = select(User.email).with_for_update(nowait=True)
+                locked_accounts.extend(await other.scalars(query))
+
+    app.state.email_sender = LockingEmailSender()
+    await register(client)
+
+    assert locked_accounts == [EMAIL]
+
+
+async def test_final_slash_in_the_frontend_address_does_no_harm(
+    client: AsyncClient, app: FastAPI, settings: Settings, emails: FakeEmailSender
+) -> None:
+    app.state.settings = settings.model_copy(update={"frontend_url": "https://app.example.com/"})
+
+    await register(client)
+
+    assert "https://app.example.com/verify-email?token=" in emails.sent[-1].body
 
 
 async def test_registering_again_before_verifying_starts_over(

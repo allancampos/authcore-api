@@ -64,7 +64,7 @@ class AuthService:
         self._users = UserRepository(session)
         self._tokens = TokenRepository(session)
         self._jwt_secret = settings.jwt_secret_key.get_secret_value()
-        self._frontend_url = settings.frontend_url
+        self._frontend_url = settings.frontend_url.rstrip("/")
 
     async def register(self, *, email: str, password: str, full_name: str) -> Email:
         """Create an unverified account and return the email to send.
@@ -84,9 +84,9 @@ class AuthService:
                 await self._users.add(user)
             except IntegrityError:
                 # Another request registered this address after our check.
-                return account_exists_email(email)
+                return await self._account_exists(email)
         elif user.email_verified_at is not None:
-            return account_exists_email(user.email)
+            return await self._account_exists(user.email)
         else:
             # Never verified, so nobody has proved they own the address: start over.
             user.password_hash = password_hash
@@ -98,6 +98,12 @@ class AuthService:
         )
         await self._session.commit()
         return verification_email(user.email, token, self._frontend_url)
+
+    async def _account_exists(self, email: str) -> Email:
+        # End the transaction here. It would otherwise stay open until the email is sent, and
+        # a slow mail server would keep the owner of this account from logging in.
+        await self._session.rollback()
+        return account_exists_email(email)
 
     async def verify_email(self, token: str) -> None:
         now = utc_now()
