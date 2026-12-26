@@ -5,14 +5,34 @@ description = "Production-quality authentication REST API built with FastAPI and
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
     "fastapi>=0.168.5",
     "pydantic-settings>=2.16.4",
+    "sqlalchemy[asyncio]>=2.1.10",
     "uvicorn>=0.58.0",
 ]
 
 [tool.uv]
 # This is an application that we run, not a library that others install.
 package = false
+
+[tool.alembic]
+script_location = "%(here)s/migrations"
+prepend_sys_path = ["."]
+file_template = "%%(year)d%%(month).2d%%(day).2d_%%(slug)s_%%(rev)s"
+
+[[tool.alembic.post_write_hooks]]
+name = "ruff format"
+type = "module"
+module = "ruff"
+options = "format --quiet REVISION_SCRIPT_FILENAME"
+
+[[tool.alembic.post_write_hooks]]
+name = "ruff fix"
+type = "module"
+module = "ruff"
+options = "check --fix --quiet REVISION_SCRIPT_FILENAME"
 
 [tool.ruff]
 line-length = 100
@@ -37,7 +57,7 @@ select = [
 [tool.mypy]
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["app", "tests"]
+files = ["app", "migrations", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -50,6 +70,7 @@ filterwarnings = ["error"]  # a new deprecation warning fails the build instead 
 [tool.coverage.run]
 source = ["app"]
 branch = true
+concurrency = ["greenlet", "thread"]  # SQLAlchemy async switches greenlets; without this, lines look unrun
 
 [tool.coverage.report]
 show_missing = true
