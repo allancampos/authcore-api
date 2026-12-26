@@ -15,6 +15,7 @@ def build_engine(database_url: str) -> AsyncEngine:
     return create_async_engine(
         database_url,
         pool_pre_ping=True,  # replace connections that died, for example after a restart
+        hide_parameters=True,  # errors go to the log, and the values include password hashes
         connect_args={"timeout": CONNECT_TIMEOUT_SECONDS},
     )
 

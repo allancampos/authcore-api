@@ -29,7 +29,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await app.state.rate_limiter.close()
         await engine.dispose()
 
-    app = FastAPI(title="AuthCore API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="AuthCore API", version="1.0.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.session_factory = build_session_factory(engine)
     app.state.email_sender = SmtpEmailSender(settings)
