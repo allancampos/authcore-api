@@ -31,7 +31,9 @@ from app.services.auth_service import AuthService
 router = APIRouter(
     prefix="/auth",
     tags=["authentication"],
-    responses=document_errors(HTTPStatus.UNPROCESSABLE_ENTITY, HTTPStatus.TOO_MANY_REQUESTS),
+    responses=document_errors(
+        HTTPStatus.BAD_REQUEST, HTTPStatus.UNPROCESSABLE_ENTITY, HTTPStatus.TOO_MANY_REQUESTS
+    ),
 )
 
 NO_STORE = {"Cache-Control": "no-store"}  # tokens must not end up in any cache
@@ -69,7 +71,6 @@ async def register(
     "/verify-email",
     status_code=HTTPStatus.NO_CONTENT,
     summary="Confirm an email address",
-    responses=document_errors(HTTPStatus.BAD_REQUEST),
     dependencies=[Depends(limit_by_ip(TOKEN_PER_IP))],
 )
 async def verify_email(body: VerifyEmailRequest, auth_service: AuthServiceDep) -> None:
@@ -151,7 +152,6 @@ async def send_reset_email(auth_service: AuthService, sender: EmailSender, addre
     "/reset-password",
     status_code=HTTPStatus.NO_CONTENT,
     summary="Set a new password",
-    responses=document_errors(HTTPStatus.BAD_REQUEST),
     dependencies=[Depends(limit_by_ip(TOKEN_PER_IP))],
 )
 async def reset_password(

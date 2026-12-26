@@ -84,7 +84,6 @@ class AuthService:
                 await self._users.add(user)
             except IntegrityError:
                 # Another request registered this address after our check.
-                await self._session.rollback()
                 return account_exists_email(email)
         elif user.email_verified_at is not None:
             return account_exists_email(user.email)

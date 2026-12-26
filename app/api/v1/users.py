@@ -26,7 +26,9 @@ async def read_current_user(user: CurrentUserDep) -> UserResponse:
 
 
 @router.patch(
-    "", summary="Update your profile", responses=document_errors(HTTPStatus.UNPROCESSABLE_ENTITY)
+    "",
+    summary="Update your profile",
+    responses=document_errors(HTTPStatus.BAD_REQUEST, HTTPStatus.UNPROCESSABLE_ENTITY),
 )
 async def update_profile(
     body: UpdateProfileRequest, user: CurrentUserDep, user_service: UserServiceDep

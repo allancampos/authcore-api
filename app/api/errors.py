@@ -28,6 +28,7 @@ from app.core.exceptions import (
 # Clients compare `code`, so we spell the values out. Python's own names are not stable:
 # HTTPStatus(422).name is UNPROCESSABLE_ENTITY in 3.12 and UNPROCESSABLE_CONTENT in 3.13+.
 CODES = {
+    HTTPStatus.BAD_REQUEST: "bad_request",  # the body could not even be read as text
     HTTPStatus.NOT_FOUND: "not_found",
     HTTPStatus.METHOD_NOT_ALLOWED: "method_not_allowed",
     HTTPStatus.SERVICE_UNAVAILABLE: "service_unavailable",
