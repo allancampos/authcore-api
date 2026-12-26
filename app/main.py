@@ -7,6 +7,7 @@ from app.api.errors import register_error_handlers
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.database import build_engine, build_session_factory
+from app.core.email import SmtpEmailSender
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -25,6 +26,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="AuthCore API", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.session_factory = build_session_factory(engine)
+    app.state.email_sender = SmtpEmailSender(settings)
     register_error_handlers(app)
     app.include_router(api_router)
     return app

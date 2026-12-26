@@ -1,5 +1,6 @@
 import asyncio
 import os
+import re
 from collections.abc import AsyncIterator, Iterator
 
 import pytest
@@ -9,10 +10,11 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from pydantic import PostgresDsn, SecretStr
 from sqlalchemy import NullPool, make_url, text
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.api.dependencies import get_session
 from app.core.config import Settings
+from app.core.email import Email
 from app.main import create_app
 
 # The default matches the development database in .env.example.
@@ -70,6 +72,35 @@ async def session(database: str) -> AsyncIterator[AsyncSession]:
 
 
 @pytest.fixture
+async def committing_sessions(database: str) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    """Separate sessions with real commits, for tests about simultaneous requests."""
+    engine = create_async_engine(database, poolclass=NullPool)
+    yield async_sessionmaker(engine, expire_on_commit=False)
+    async with engine.begin() as connection:
+        await connection.execute(text("DELETE FROM users"))  # everything else cascades
+
+
+class FakeEmailSender:
+    """Keeps emails in a list. It fits the EmailSender protocol without inheriting from it."""
+
+    def __init__(self) -> None:
+        self.sent: list[Email] = []
+
+    async def send(self, email: Email) -> None:
+        self.sent.append(email)
+
+    def last_token(self) -> str:
+        match = re.search(r"token=(\S+)", self.sent[-1].body)
+        assert match is not None, "the last email contains no token"
+        return match.group(1)
+
+
+@pytest.fixture
+def emails() -> FakeEmailSender:
+    return FakeEmailSender()
+
+
+@pytest.fixture
 def settings() -> Settings:
     return Settings(
         environment="test",
@@ -79,10 +110,11 @@ def settings() -> Settings:
 
 
 @pytest.fixture
-def app(settings: Settings, session: AsyncSession) -> FastAPI:
-    """The real app, with its database session replaced by the test's own."""
+def app(settings: Settings, session: AsyncSession, emails: FakeEmailSender) -> FastAPI:
+    """The real app, with only the database session and the email sender replaced."""
     app = create_app(settings)
     app.dependency_overrides[get_session] = lambda: session
+    app.state.email_sender = emails
     return app
 
 
