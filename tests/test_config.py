@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.config import Settings, get_settings
+from app.core.email import SmtpEmailSender
 from app.main import create_app
 
 DATABASE_URL = "postgresql+asyncpg://user:pass@localhost/db"
@@ -64,6 +65,7 @@ def test_app_loads_its_own_settings_when_given_none(monkeypatch: pytest.MonkeyPa
 
     app = create_app()
 
+    assert isinstance(app.state.email_sender, SmtpEmailSender)
     assert app.state.settings.jwt_secret_key.get_secret_value() == GOOD_SECRET
     get_settings.cache_clear()
 

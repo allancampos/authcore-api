@@ -27,6 +27,7 @@ async def test_smtp_sender_builds_the_message_and_uses_the_settings(
     await SmtpEmailSender(settings).send(EMAIL)
 
     [(message, options)] = calls
+    assert message["From"] == settings.email_from
     assert message["To"] == "ana@example.com"
     assert message["Subject"] == "Hello"
     assert message.get_content() == "A secret token\n"

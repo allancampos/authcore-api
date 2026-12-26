@@ -11,7 +11,7 @@ from app.api.dependencies import client_address
 from app.core.exceptions import TooManyRequestsError
 from app.core.rate_limit import LOGIN_PER_ACCOUNT, LOGIN_PER_IP, Limit, RateLimiter
 from tests.conftest import TEST_REDIS_URL
-from tests.helpers import forgot_password, login, refresh
+from tests.helpers import forgot_password, login, refresh, register
 
 TWO_PER_MINUTE = Limit("test", RateLimitItemPerMinute(2))
 
@@ -55,6 +55,28 @@ async def test_two_copies_of_the_api_share_the_counts() -> None:
     finally:
         await first.close()
         await second.close()
+
+
+async def test_every_auth_route_is_limited_by_address(
+    app: FastAPI, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A new route that somebody forgets to limit fails here."""
+
+    async def refuse(self: RateLimiter, limit: Limit, who: str) -> None:
+        raise TooManyRequestsError(retry_after=1)
+
+    monkeypatch.setattr(RateLimiter, "check", refuse)
+    paths = [path for path in app.openapi()["paths"] if "/auth/" in path]
+    assert len(paths) == 7
+    for path in paths:
+        # No body: the address is checked before anything else.
+        assert (await client.post(path)).status_code == 429, path
+
+
+async def test_repeated_registrations_of_one_address_are_limited(client: AsyncClient) -> None:
+    statuses = [(await register(client)).status_code for _ in range(6)]
+
+    assert statuses == [202] * 5 + [429]
 
 
 async def test_guessing_one_account_is_limited_whatever_the_address(app: FastAPI) -> None:

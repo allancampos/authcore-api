@@ -76,12 +76,27 @@ async def test_registering_again_before_verifying_starts_over(
 ) -> None:
     await register(client, password="the first password")
     old_token = emails.last_token()
-    await register(client, password="the second password")
+    await register(client, password="the second password", full_name="Ana Souza")
 
     assert (await verify(client, old_token)).status_code == 400
     assert (await verify(client, emails.last_token())).status_code == 204
     assert (await login(client, password="the first password")).status_code == 401
-    assert (await login(client, password="the second password")).status_code == 200
+    response = await login(client, password="the second password")
+    assert (await read_me(client, response.json()["access_token"])).json()["full_name"] == (
+        "Ana Souza"
+    )
+
+
+async def test_registering_again_does_not_cancel_the_links_of_others(
+    client: AsyncClient, emails: FakeEmailSender
+) -> None:
+    await register(client, email="bob@example.com")
+    token_of_bob = emails.last_token()
+
+    await register(client)
+    await register(client)
+
+    assert (await verify(client, token_of_bob)).status_code == 204
 
 
 @pytest.mark.parametrize(
@@ -125,6 +140,17 @@ async def test_verification_token_works_once(client: AsyncClient, emails: FakeEm
 
     assert second.status_code == 400
     assert second.json()["code"] == "invalid_token"
+
+
+async def test_verifying_uses_up_only_your_own_token(
+    client: AsyncClient, emails: FakeEmailSender
+) -> None:
+    await register(client, email="bob@example.com")
+    token_of_bob = emails.last_token()
+    await register(client)
+
+    assert (await verify(client, emails.last_token())).status_code == 204
+    assert (await verify(client, token_of_bob)).status_code == 204
 
 
 async def test_expired_verification_token_is_rejected(

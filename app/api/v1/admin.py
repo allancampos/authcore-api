@@ -32,7 +32,7 @@ async def list_users(
 @router.patch(
     "/users/{user_id}/role",
     summary="Change a user's role",
-    responses=document_errors(HTTPStatus.NOT_FOUND, HTTPStatus.CONFLICT),
+    responses=document_errors(HTTPStatus.BAD_REQUEST, HTTPStatus.NOT_FOUND, HTTPStatus.CONFLICT),
 )
 async def change_role(
     user_id: uuid.UUID, body: ChangeRoleRequest, admin: AdminDep, user_service: UserServiceDep

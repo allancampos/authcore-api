@@ -115,6 +115,17 @@ async def test_reset_also_verifies_the_email_and_cancels_older_tokens(
     assert (await verify(client, verification_token)).status_code == 400
 
 
+async def test_asking_for_a_reset_does_not_cancel_the_verification_email(
+    client: AsyncClient, emails: FakeEmailSender
+) -> None:
+    await register(client)
+    verification_token = emails.last_token()
+
+    await forgot_password(client)
+
+    assert (await verify(client, verification_token)).status_code == 204
+
+
 @pytest.mark.usefixtures("verified_user")
 async def test_new_password_must_be_long_enough(
     client: AsyncClient, emails: FakeEmailSender

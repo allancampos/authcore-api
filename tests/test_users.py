@@ -19,6 +19,7 @@ from tests.helpers import (
     bearer,
     forgot_password,
     login,
+    logout,
     read_me,
     refresh,
     register,
@@ -113,6 +114,31 @@ async def test_changing_the_password_logs_out_every_device(
     assert reasons == [RevocationReason.PASSWORD_CHANGE] * 2
     assert (await login(client, password=PASSWORD)).status_code == 401
     assert (await login(client, password=NEW_PASSWORD)).status_code == 200
+
+
+async def test_changing_the_password_does_not_log_out_other_people(
+    client: AsyncClient, emails: FakeEmailSender, token: str
+) -> None:
+    await register(client, email="bob@example.com")
+    await verify(client, emails.last_token())
+    bob = (await login(client, email="bob@example.com")).json()
+
+    await change_password(client, token)
+
+    assert (await read_me(client, bob["access_token"])).status_code == 200
+    assert (await refresh(client, bob["refresh_token"])).status_code == 200
+
+
+async def test_changing_the_password_keeps_the_reason_of_earlier_logouts(
+    client: AsyncClient, session: AsyncSession, token: str
+) -> None:
+    other_device = (await login(client)).json()
+    await logout(client, other_device["refresh_token"])
+
+    await change_password(client, token)
+
+    reasons = (await session.scalars(select(AuthSession.revoked_reason))).all()
+    assert set(reasons) == {RevocationReason.LOGOUT, RevocationReason.PASSWORD_CHANGE}
 
 
 async def test_wrong_current_password_changes_nothing(client: AsyncClient, token: str) -> None:

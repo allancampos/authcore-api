@@ -101,10 +101,10 @@ async def test_ordinary_users_are_refused_on_every_admin_route(
 async def test_admin_can_page_through_all_users(
     client: AsyncClient, session: AsyncSession, admin_token: str
 ) -> None:
-    # Same created_at for all: PostgreSQL's now() is the start time of the transaction.
     for number in range(4):
         session.add(User(email=f"user{number}@example.com", password_hash="x", full_name="U"))
     await session.flush()
+    await session.execute(update(User).values(created_at=utc_now()))  # the same for all
 
     seen: list[str] = []
     for offset in (0, 2, 4):
@@ -144,13 +144,15 @@ async def test_page_size_and_position_are_bounded(
 
 
 async def test_role_changes_apply_to_tokens_that_already_exist(
-    client: AsyncClient, admin_token: str, bob_token: str
+    client: AsyncClient, admin_token: str, bob_token: str, caplog: pytest.LogCaptureFixture
 ) -> None:
     bob_id = await my_id(client, bob_token)
 
     response = await set_role(client, admin_token, bob_id, "admin")
     assert response.status_code == 200
     assert response.json()["role"] == "admin"
+    admin_id = await my_id(client, admin_token)
+    assert f"User {bob_id} now has the role admin, set by {admin_id}" in caplog.text
     assert (await client.get("/api/v1/admin/users", headers=bearer(bob_token))).status_code == 200
 
     await set_role(client, admin_token, bob_id, "user")
