@@ -19,6 +19,15 @@ class Settings(BaseSettings):
     # HS256 needs a key of at least 32 bytes (RFC 7518, section 3.2). PyJWT only warns.
     jwt_secret_key: Annotated[SecretStr, Field(min_length=32)]
 
+    # Where the links in emails point. The page there calls this API.
+    frontend_url: str = "http://localhost:3000"
+    email_from: str = "AuthCore <no-reply@example.com>"
+    smtp_host: str = "127.0.0.1"
+    smtp_port: int = 1025
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_starttls: bool = True  # encrypted unless switched off for a local test inbox
+
 
 @lru_cache
 def get_settings() -> Settings:
