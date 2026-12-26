@@ -115,3 +115,19 @@ class TokenRepository:
                 OneTimeToken.used_at.is_(None),
             )
         )
+
+    async def delete_expired_sessions(self, now: datetime) -> int:
+        """Delete finished sessions with their refresh tokens (ON DELETE CASCADE).
+
+        A used refresh token must stay for as long as its session: it is how theft is noticed.
+        """
+        deleted = await self._session.scalars(
+            delete(AuthSession).where(AuthSession.expires_at <= now).returning(AuthSession.id)
+        )
+        return len(deleted.all())
+
+    async def delete_expired_one_time_tokens(self, now: datetime) -> int:
+        deleted = await self._session.scalars(
+            delete(OneTimeToken).where(OneTimeToken.expires_at <= now).returning(OneTimeToken.id)
+        )
+        return len(deleted.all())

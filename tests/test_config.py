@@ -15,8 +15,8 @@ GOOD_SECRET = "x" * 32
 @pytest.fixture(autouse=True)
 def clean_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Hide the developer's real variables and .env file from these tests."""
-    for name in ("ENVIRONMENT", "DATABASE_URL", "REDIS_URL", "JWT_SECRET_KEY", "CORS_ORIGINS"):
-        monkeypatch.delenv(name, raising=False)
+    for name in Settings.model_fields:
+        monkeypatch.delenv(name.upper(), raising=False)
     monkeypatch.chdir(tmp_path)
 
 
@@ -82,3 +82,48 @@ def test_unsafe_or_mistyped_origin_is_rejected(
 
     with pytest.raises(ValidationError, match="cors_origins"):
         Settings()
+
+
+PRODUCTION = {
+    "ENVIRONMENT": "production",
+    "DATABASE_URL": DATABASE_URL,
+    "REDIS_URL": REDIS_URL,
+    "JWT_SECRET_KEY": GOOD_SECRET,
+    "FRONTEND_URL": "https://app.example.com",
+    "EMAIL_FROM": "AuthCore <no-reply@example.com>",
+    "SMTP_HOST": "smtp.example.com",
+}
+
+
+def test_complete_production_settings_are_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in PRODUCTION.items():
+        monkeypatch.setenv(name, value)
+
+    assert Settings().environment == "production"
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("FRONTEND_URL", "http://app.example.com"),
+        ("CORS_ORIGINS", '["https://app.example.com", "http://app.example.com"]'),
+        ("SMTP_STARTTLS", "false"),
+        ("FRONTEND_URL", None),
+        ("EMAIL_FROM", None),
+        ("SMTP_HOST", None),
+    ],
+)
+def test_production_refuses_development_settings(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str | None
+) -> None:
+    for key, good_value in PRODUCTION.items():
+        monkeypatch.setenv(key, good_value)
+    if value is None:
+        monkeypatch.delenv(name)
+    else:
+        monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError, match=name) as error:
+        Settings()
+
+    assert GOOD_SECRET not in str(error.value)

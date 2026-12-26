@@ -48,3 +48,24 @@ jobs:
         run: uv run mypy
       - name: Test
         run: uv run pytest --cov
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Create .env with a random secret
+        run: sed "s|^JWT_SECRET_KEY=.*|JWT_SECRET_KEY=$(openssl rand -hex 32)|" .env.example > .env
+      - name: Build and start everything
+        run: docker compose up --build --detach --wait
+      - name: Follow one user through the running system
+        run: uv run --locked python scripts/smoke_test.py
+      - name: Check that the API does not run as root
+        run: test "$(docker compose exec -T api id -u)" = 10001
+      - name: Delete expired tokens
+        run: docker compose exec -T api python -m app.cleanup
+      - name: Show the logs
+        if: failure()
+        run: docker compose logs

@@ -1,5 +1,48 @@
-# Services for development. The API service joins in Phase 8.
+# The whole system on one machine, for development and for trying it out. Not for production:
+# the passwords are examples and emails go to a test inbox.
 services:
+  # Creates or updates the tables, then stops. A separate step, because several copies of the
+  # API starting together must not all try to change the tables.
+  migrate:
+    build: .
+    image: authcore-api
+    command: ["alembic", "upgrade", "head"]
+    env_file: .env
+    environment: &addresses
+      # Inside a container, 127.0.0.1 is the container itself. Services find each other by name.
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379/0
+      SMTP_HOST: mailpit
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    image: authcore-api
+    env_file: .env
+    environment: *addresses
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    # Limit what an attacker could do from inside: no writing, no special rights.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      # The image has no curl, but it always has Python. An error status raises an exception.
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)"
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   db:
     image: postgres:18
     environment:
