@@ -1,9 +1,9 @@
 """Application settings, read from environment variables and validated at startup."""
 
 from functools import lru_cache
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, PostgresDsn, RedisDsn, SecretStr
+from pydantic import Field, PostgresDsn, RedisDsn, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # scheme://host[:port] and nothing after it, exactly as a browser sends it. This also refuses
@@ -35,6 +35,26 @@ class Settings(BaseSettings):
     smtp_username: str | None = None
     smtp_password: SecretStr | None = None
     smtp_starttls: bool = True  # encrypted unless switched off for a local test inbox
+
+    @model_validator(mode="after")
+    def _check_production(self) -> Self:
+        """Refuse settings that are fine on a laptop but dangerous or useless in production."""
+        if self.environment != "production":
+            return self
+        problems = [
+            f"{name.upper()} must be set"
+            for name in ("frontend_url", "email_from", "smtp_host")
+            if name not in self.model_fields_set  # still the default for development
+        ]
+        if not self.frontend_url.startswith("https://"):
+            problems.append("FRONTEND_URL must use https, because the links carry tokens")
+        if any(not origin.startswith("https://") for origin in self.cors_origins):
+            problems.append("CORS_ORIGINS must use https")
+        if not self.smtp_starttls:
+            problems.append("SMTP_STARTTLS must be true, because emails carry tokens")
+        if problems:
+            raise ValueError("; ".join(problems))
+        return self
 
 
 @lru_cache

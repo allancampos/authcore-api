@@ -9,6 +9,7 @@ from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.database import build_engine, build_session_factory
 from app.core.email import SmtpEmailSender
+from app.core.logging import configure_logging
 from app.core.rate_limit import RateLimiter
 
 
@@ -17,6 +18,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     Uvicorn calls this with no arguments. Tests pass their own settings.
     """
+    configure_logging()
     settings = settings or get_settings()
     engine = build_engine(str(settings.database_url))  # connects on first use, not here
 

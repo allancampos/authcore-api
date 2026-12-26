@@ -1,0 +1,8 @@
+# Ignore everything, then allow only what the image needs. A new file with secrets, such as
+# .env, stays out without anybody having to remember it.
+*
+!app
+!migrations
+!pyproject.toml
+!uv.lock
+**/__pycache__
