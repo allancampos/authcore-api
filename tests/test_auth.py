@@ -3,8 +3,8 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from httpx import AsyncClient, Response
-from sqlalchemy import func, select, text, update
+from httpx import AsyncClient
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
@@ -13,35 +13,7 @@ from app.models import AuthSession, OneTimeToken, RefreshToken, RevocationReason
 from app.repositories.user_repository import UserRepository
 from app.services.auth_service import AuthService
 from tests.conftest import FakeEmailSender
-
-EMAIL = "ana@example.com"
-PASSWORD = "correct horse battery staple"
-
-
-async def register(client: AsyncClient, **changes: Any) -> Response:
-    body = {"email": EMAIL, "password": PASSWORD, "full_name": "Ana"} | changes
-    return await client.post("/api/v1/auth/register", json=body)
-
-
-async def verify(client: AsyncClient, token: str) -> Response:
-    return await client.post("/api/v1/auth/verify-email", json={"token": token})
-
-
-async def login(client: AsyncClient, email: str = EMAIL, password: str = PASSWORD) -> Response:
-    return await client.post("/api/v1/auth/login", json={"email": email, "password": password})
-
-
-async def read_me(client: AsyncClient, access_token: str) -> Response:
-    headers = {"Authorization": f"Bearer {access_token}"}
-    return await client.get("/api/v1/users/me", headers=headers)
-
-
-@pytest.fixture
-async def verified_user(client: AsyncClient, emails: FakeEmailSender) -> None:
-    await register(client)
-    response = await verify(client, emails.last_token())
-    assert response.status_code == 204
-
+from tests.helpers import EMAIL, PASSWORD, login, read_me, register, verify, wait_until_blocked
 
 # --- The whole journey ---
 
@@ -287,15 +259,3 @@ async def test_a_stranger_cannot_change_the_password_during_verification(
     assert email.subject == "You already have an account"
     async with committing_sessions() as session:
         await AuthService(session, settings).login(email=EMAIL, password=PASSWORD)
-
-
-async def wait_until_blocked(sessions: async_sessionmaker[AsyncSession]) -> None:
-    """Ask PostgreSQL whether a query is waiting for a lock, instead of guessing with sleep."""
-    query = text(
-        "SELECT count(*) FROM pg_stat_activity"
-        " WHERE datname = current_database() AND wait_event_type = 'Lock'"
-    )
-    async with asyncio.timeout(5), sessions() as session:
-        while not await session.scalar(query):
-            await session.rollback()
-            await asyncio.sleep(0.02)
