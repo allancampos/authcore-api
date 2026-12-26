@@ -1,0 +1,85 @@
+"""One error format for the whole API: Problem Details (RFC 9457) plus a stable `code`."""
+
+from collections.abc import Mapping
+from http import HTTPStatus
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+from starlette.exceptions import HTTPException
+
+# Clients compare `code`, so we spell the values out. Python's own names are not stable:
+# HTTPStatus(422).name is UNPROCESSABLE_ENTITY in 3.12 and UNPROCESSABLE_CONTENT in 3.13+.
+CODES = {
+    HTTPStatus.NOT_FOUND: "not_found",
+    HTTPStatus.METHOD_NOT_ALLOWED: "method_not_allowed",
+}
+
+
+class FieldError(BaseModel):
+    field: str
+    message: str
+
+
+class ProblemDetails(BaseModel):
+    type: str = "about:blank"
+    title: str
+    status: int
+    code: str
+    detail: str | None = None
+    errors: list[FieldError] | None = None
+
+
+def problem_response(
+    status: int,
+    code: str,
+    *,
+    detail: str | None = None,
+    errors: list[FieldError] | None = None,
+    headers: Mapping[str, str] | None = None,
+) -> JSONResponse:
+    problem = ProblemDetails(
+        title=HTTPStatus(status).phrase,
+        status=status,
+        code=code,
+        detail=detail,
+        errors=errors,
+    )
+    return JSONResponse(
+        problem.model_dump(exclude_none=True),
+        status_code=status,
+        headers=headers,
+        media_type="application/problem+json",
+    )
+
+
+async def handle_http_exception(_request: Request, exc: HTTPException) -> JSONResponse:
+    code = CODES.get(HTTPStatus(exc.status_code), f"http_{exc.status_code}")
+    return problem_response(exc.status_code, code, detail=exc.detail, headers=exc.headers)
+
+
+async def handle_validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    # FastAPI's default handler also returns the rejected `input`, which could be a password.
+    errors = [
+        FieldError(field=".".join(str(part) for part in error["loc"]), message=error["msg"])
+        for error in exc.errors()
+    ]
+    return problem_response(
+        HTTPStatus.UNPROCESSABLE_ENTITY,
+        "validation_error",
+        detail="The request is not valid.",
+        errors=errors,
+    )
+
+
+async def handle_unexpected_error(_request: Request, _exc: Exception) -> JSONResponse:
+    # The client learns nothing about the cause. Starlette re-raises the exception after
+    # this response is sent, so the server log still gets the full traceback.
+    return problem_response(HTTPStatus.INTERNAL_SERVER_ERROR, "internal_error")
+
+
+def register_error_handlers(app: FastAPI) -> None:
+    app.exception_handler(HTTPException)(handle_http_exception)
+    app.exception_handler(RequestValidationError)(handle_validation_error)
+    app.exception_handler(Exception)(handle_unexpected_error)
