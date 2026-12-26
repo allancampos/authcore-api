@@ -31,6 +31,19 @@ class LoginRequest(RequestModel):
     password: Annotated[SecretStr, Field(max_length=128)]
 
 
+class RefreshTokenRequest(RequestModel):
+    refresh_token: Annotated[str, Field(max_length=200)]
+
+
+class ForgotPasswordRequest(RequestModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(RequestModel):
+    token: Annotated[str, Field(max_length=200)]
+    new_password: NewPassword
+
+
 class MessageResponse(BaseModel):
     message: str
 

@@ -3,8 +3,12 @@
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import Field, PostgresDsn, SecretStr
+from pydantic import Field, PostgresDsn, RedisDsn, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# scheme://host[:port] and nothing after it, exactly as a browser sends it. This also refuses
+# "*", which would let every website call the API.
+Origin = Annotated[str, Field(pattern=r"^https?://[^/*\s]+$")]
 
 
 class Settings(BaseSettings):
@@ -18,6 +22,10 @@ class Settings(BaseSettings):
     database_url: PostgresDsn
     # HS256 needs a key of at least 32 bytes (RFC 7518, section 3.2). PyJWT only warns.
     jwt_secret_key: Annotated[SecretStr, Field(min_length=32)]
+
+    redis_url: RedisDsn
+    # Websites whose JavaScript may call this API. Written as a JSON list.
+    cors_origins: list[Origin] = []
 
     # Where the links in emails point. The page there calls this API.
     frontend_url: str = "http://localhost:3000"

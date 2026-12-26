@@ -15,7 +15,9 @@ from app.core.exceptions import (
     AppError,
     InvalidCredentialsError,
     InvalidOneTimeTokenError,
+    InvalidRefreshTokenError,
     NotAuthenticatedError,
+    TooManyRequestsError,
 )
 
 # Clients compare `code`, so we spell the values out. Python's own names are not stable:
@@ -48,6 +50,12 @@ APP_ERRORS: dict[type[AppError], ErrorResponse] = {
     ),
     NotAuthenticatedError: ErrorResponse(
         HTTPStatus.UNAUTHORIZED, "not_authenticated", "Sign in to continue.", BEARER
+    ),
+    InvalidRefreshTokenError: ErrorResponse(
+        HTTPStatus.UNAUTHORIZED, "invalid_refresh_token", "Log in again to continue.", BEARER
+    ),
+    TooManyRequestsError: ErrorResponse(
+        HTTPStatus.TOO_MANY_REQUESTS, "too_many_requests", "Wait a moment, then try again."
     ),
     InvalidOneTimeTokenError: ErrorResponse(
         HTTPStatus.BAD_REQUEST,
@@ -102,7 +110,10 @@ def problem_response(
 
 async def handle_app_error(_request: Request, exc: AppError) -> JSONResponse:
     error = APP_ERRORS[type(exc)]
-    return problem_response(error.status, error.code, detail=error.detail, headers=error.headers)
+    headers = error.headers
+    if isinstance(exc, TooManyRequestsError):
+        headers = {"Retry-After": str(exc.retry_after)}
+    return problem_response(error.status, error.code, detail=error.detail, headers=headers)
 
 
 async def handle_http_exception(_request: Request, exc: HTTPException) -> JSONResponse:
