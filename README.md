@@ -1,9 +1,9 @@
 # AuthCore API
 
-An authentication REST API built with FastAPI, async SQLAlchemy and PostgreSQL.
+An authentication REST API built with FastAPI, async SQLAlchemy, PostgreSQL and Redis.
 
-> **Status:** in development. Registration, email verification and login work.
-> Token refresh, logout and account management follow.
+> **Status:** in development. Registration, email verification, login, token refresh, logout
+> and password reset work. Account management follows.
 
 ## Run it locally
 
@@ -14,7 +14,7 @@ cp .env.example .env
 # Put a real secret in .env. This prints one:
 python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 
-docker compose up -d --wait   # PostgreSQL and a test inbox
+docker compose up -d --wait   # PostgreSQL, Redis and a test inbox
 uv sync                       # create .venv and install locked dependencies
 uv run alembic upgrade head   # create or update the tables
 uv run uvicorn app.main:create_app --factory --reload
@@ -23,6 +23,19 @@ uv run uvicorn app.main:create_app --factory --reload
 The API is at <http://127.0.0.1:8000/api/v1/health> and its documentation at
 <http://127.0.0.1:8000/docs>. Emails are not delivered anywhere: read them in the test inbox at
 <http://localhost:8025>.
+
+## Behind a proxy
+
+Login and similar endpoints are limited per IP address. Behind a load balancer, every request
+seems to come from the balancer, so all users would share one limit. Tell Uvicorn which
+address to trust, and it takes the real one from `X-Forwarded-For`:
+
+```bash
+uv run uvicorn app.main:create_app --factory --forwarded-allow-ips 10.0.0.5
+```
+
+Never use `*` there unless clients cannot reach the API except through the proxy. Otherwise
+anyone can invent an address and avoid the limits.
 
 ## Change the database
 
@@ -37,8 +50,9 @@ uv run alembic downgrade -1   # undo the last one
 
 ## Check your changes
 
-The tests need the development database to be running. They create and use a separate
-database called `authcore_test`. Set `TEST_DATABASE_URL` if yours is somewhere else.
+The tests need the development database and Redis to be running. They create and use a separate
+database called `authcore_test`. Set `TEST_DATABASE_URL` and
+`TEST_REDIS_URL` if yours are somewhere else.
 
 ```bash
 uv run ruff format --check .

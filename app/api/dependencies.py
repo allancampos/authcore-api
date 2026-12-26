@@ -1,6 +1,7 @@
 """Values that routes ask for in their parameters."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
+from ipaddress import IPv6Address, ip_address, ip_network
 from typing import Annotated
 
 from fastapi import Depends, Request
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import Settings
 from app.core.email import EmailSender
 from app.core.exceptions import NotAuthenticatedError
+from app.core.rate_limit import Limit, RateLimiter
 from app.models import User
 from app.services.auth_service import AuthService
 
@@ -63,3 +65,39 @@ async def get_current_user(
 
 
 CurrentUserDep = Annotated[User, Depends(get_current_user)]
+
+
+def get_rate_limiter(request: Request) -> RateLimiter:
+    limiter: RateLimiter = request.app.state.rate_limiter
+    return limiter
+
+
+RateLimiterDep = Annotated[RateLimiter, Depends(get_rate_limiter)]
+
+
+def client_address(request: Request) -> str:
+    """The address that per-IP limits count.
+
+    Never read X-Forwarded-For here: any client can write anything in it. Behind a proxy,
+    tell Uvicorn which proxy to trust and it fills in request.client correctly.
+    """
+    host = request.client.host if request.client else "unknown"
+    try:
+        address = ip_address(host)
+    except ValueError:
+        return host
+    if isinstance(address, IPv6Address):
+        if address.ipv4_mapped:
+            return str(address.ipv4_mapped)
+        # One customer usually gets a whole /64 network, so count it as one address.
+        return str(ip_network((address, 64), strict=False))
+    return host
+
+
+def limit_by_ip(limit: Limit) -> Callable[..., Awaitable[None]]:
+    """Build a dependency that applies this limit to the caller's address."""
+
+    async def check(request: Request, limiter: RateLimiterDep) -> None:
+        await limiter.check(limit, client_address(request))
+
+    return check

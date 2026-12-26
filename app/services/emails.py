@@ -15,6 +15,29 @@ def verification_email(to: str, token: str, frontend_url: str) -> Email:
     )
 
 
+def password_reset_email(to: str, token: str, frontend_url: str) -> Email:
+    return Email(
+        to=to,
+        subject="Reset your password",
+        body=(
+            "Choose a new password within 30 minutes:\n\n"
+            f"{frontend_url}/reset-password?token={token}\n\n"
+            "If you did not ask for this, ignore this email. Your password is unchanged.\n"
+        ),
+    )
+
+
+def password_changed_email(to: str) -> Email:
+    return Email(
+        to=to,
+        subject="Your password was changed",
+        body=(
+            "The password of your account was just changed, and every device was logged out.\n\n"
+            "If it was not you, reset your password now and check who can read this inbox.\n"
+        ),
+    )
+
+
 def account_exists_email(to: str) -> Email:
     return Email(
         to=to,

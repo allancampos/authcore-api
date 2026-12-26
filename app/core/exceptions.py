@@ -15,3 +15,13 @@ class NotAuthenticatedError(AppError):
 
 class InvalidOneTimeTokenError(AppError):
     """An emailed token is unknown, expired or already used."""
+
+
+class InvalidRefreshTokenError(AppError):
+    """The refresh token is unknown, expired or already used, or its session has ended."""
+
+
+class TooManyRequestsError(AppError):
+    def __init__(self, *, retry_after: int) -> None:
+        super().__init__(f"Try again in {retry_after} seconds")
+        self.retry_after = retry_after
