@@ -2,8 +2,8 @@
 
 An authentication REST API built with FastAPI, async SQLAlchemy and PostgreSQL.
 
-> **Status:** in development. The project skeleton and database layer are in place;
-> authentication features follow.
+> **Status:** in development. Registration, email verification and login work.
+> Token refresh, logout and account management follow.
 
 ## Run it locally
 
@@ -14,14 +14,15 @@ cp .env.example .env
 # Put a real secret in .env. This prints one:
 python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 
-docker compose up -d --wait   # development PostgreSQL
+docker compose up -d --wait   # PostgreSQL and a test inbox
 uv sync                       # create .venv and install locked dependencies
 uv run alembic upgrade head   # create or update the tables
 uv run uvicorn app.main:create_app --factory --reload
 ```
 
 The API is at <http://127.0.0.1:8000/api/v1/health> and its documentation at
-<http://127.0.0.1:8000/docs>.
+<http://127.0.0.1:8000/docs>. Emails are not delivered anywhere: read them in the test inbox at
+<http://localhost:8025>.
 
 ## Change the database
 
