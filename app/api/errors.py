@@ -14,6 +14,7 @@ from starlette.exceptions import HTTPException
 CODES = {
     HTTPStatus.NOT_FOUND: "not_found",
     HTTPStatus.METHOD_NOT_ALLOWED: "method_not_allowed",
+    HTTPStatus.SERVICE_UNAVAILABLE: "service_unavailable",
 }
 
 

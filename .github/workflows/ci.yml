@@ -19,6 +19,16 @@ jobs:
         python-version: ["3.12", "3.14"]
     env:
       UV_PYTHON: ${{ matrix.python-version }}
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:ci-only@127.0.0.1:5432/authcore_test
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2

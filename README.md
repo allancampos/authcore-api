@@ -2,7 +2,8 @@
 
 An authentication REST API built with FastAPI, async SQLAlchemy and PostgreSQL.
 
-> **Status:** in development. The project skeleton is in place; authentication features follow.
+> **Status:** in development. The project skeleton and database layer are in place;
+> authentication features follow.
 
 ## Run it locally
 
@@ -15,13 +16,28 @@ python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 
 docker compose up -d --wait   # development PostgreSQL
 uv sync                       # create .venv and install locked dependencies
+uv run alembic upgrade head   # create or update the tables
 uv run uvicorn app.main:create_app --factory --reload
 ```
 
 The API is at <http://127.0.0.1:8000/api/v1/health> and its documentation at
 <http://127.0.0.1:8000/docs>.
 
+## Change the database
+
+Tables are only ever created and changed by migrations.
+
+```bash
+# After editing a model, generate a migration, then read it before running it
+uv run alembic revision --autogenerate -m "add phone number"
+uv run alembic upgrade head
+uv run alembic downgrade -1   # undo the last one
+```
+
 ## Check your changes
+
+The tests need the development database to be running. They create and use a separate
+database called `authcore_test`. Set `TEST_DATABASE_URL` if yours is somewhere else.
 
 ```bash
 uv run ruff format --check .
